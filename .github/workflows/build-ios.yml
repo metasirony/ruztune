@@ -1,0 +1,69 @@
+name: Build iOS
+
+on:
+  push:
+    branches: [port/ios, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    runs-on: macos-latest
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: Install XcodeGen and Tauri CLI
+        run: |
+          command -v xcodegen || brew install xcodegen
+          curl -fsSL --retry 3 -o cli.zip https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip
+          echo '222e3bf173cb79d80075dcabdc8df6c4def0776bdcd9229893cb410c64b635f4  cli.zip' | shasum -a 256 -c -
+          unzip -jo cli.zip cargo-tauri -d "$HOME/.cargo/bin"
+          cargo tauri --version
+      - name: Generate device project
+        run: |
+          cargo tauri ios init --ci
+          ruby src-tauri/mobile/ios/overlay.rb
+          cd src-tauri/gen/apple
+          xcodegen generate
+      - name: Build Rust static library
+        run: |
+          cargo rustc --locked --release --target aarch64-apple-ios -p ruztune --lib --crate-type staticlib
+          dest=src-tauri/gen/apple/Externals/arm64/release
+          mkdir -p "$dest"
+          cp target/aarch64-apple-ios/release/libruztune_lib.a "$dest/libapp.a"
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project src-tauri/gen/apple/ruztune.xcodeproj -scheme ruztune_iOS \
+            -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          ditto "$RUNNER_TEMP/DerivedData/Build/Products/release-iphoneos/RuzTune.app" Payload/RuzTune.app
+          zip -qry RuzTune-ios-unsigned.ipa Payload
+      - name: Verify packaged device binary and plist
+        run: |
+          test -s RuzTune-ios-unsigned.ipa
+          unzip -q RuzTune-ios-unsigned.ipa -d "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify/Payload/RuzTune.app"
+          plutil -lint Info.plist
+          test "$(plutil -extract DTPlatformName raw Info.plist)" = iphoneos
+          test "$(plutil -extract UIBackgroundModes.0 raw Info.plist)" = audio
+          test "$(plutil -extract NSAppTransportSecurity.NSAllowsLocalNetworking raw Info.plist)" = true
+          exe="$(plutil -extract CFBundleExecutable raw Info.plist)"
+          file "$exe"
+          lipo -info "$exe"
+          lipo -verify_arch arm64 "$exe"
+          xcrun vtool -show-build "$exe" | grep -E 'platform IOS$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuzTune-ios-unsigned
+          path: RuzTune-ios-unsigned.ipa
+          if-no-files-found: error

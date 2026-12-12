@@ -4,9 +4,11 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg(not(mobile))]
 mod desktop;
-#[cfg(mobile)]
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(target_os = "android")]
 struct Mobile;
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 impl PlatformBridge for Mobile {}
 
 fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
@@ -45,8 +47,10 @@ pub fn run() {
         .setup(|app| {
             #[cfg(not(mobile))]
             let bridge = Arc::new(desktop::Desktop::new(app.handle().clone()));
-            #[cfg(mobile)]
+            #[cfg(target_os = "android")]
             let bridge = Arc::new(Mobile);
+            #[cfg(target_os = "ios")]
+            let bridge = Arc::new(ios::Ios);
             let server = tauri::async_runtime::block_on(start_server(
                 CoreConfig {
                     data_dir: data_dir(app)?,
@@ -56,6 +60,8 @@ pub fn run() {
                 bridge,
             ))?;
             let root = url::Url::parse(&format!("http://{}/", server.addr))?;
+            #[cfg(target_os = "ios")]
+            ios::set_commands(server.commands.clone());
             app.manage(server);
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::External(root.clone()))
@@ -70,6 +76,9 @@ pub fn run() {
                 .title("RuzTune")
                 .inner_size(1340., 860.)
                 .disable_drag_drop_handler();
+            #[cfg(target_os = "ios")]
+            ios::install(&builder.build()?)?;
+            #[cfg(not(target_os = "ios"))]
             builder.build()?;
             Ok(())
         })
