@@ -21,7 +21,7 @@ jobs:
       - name: Install Tauri CLI
         run: npm install --global @tauri-apps/cli@2.13.0
       - name: Build Windows installers (NSIS & MSI)
-        run: tauri build --ci --bundles nsis,msi
+        run: tauri build --ci --bundles nsis msi
       - name: Package portable Windows archive
         shell: pwsh
         run: |
