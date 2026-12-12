@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-density="normal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RuzTune — Музыкальный плеер</title>
+  <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell"></div>
+  <audio id="audioEngine" preload="metadata"></audio>
+  <input type="file" id="audioFileInput" accept="audio/*" multiple hidden />
+
+  <div class="modal-backdrop" id="vkModalBackdrop" aria-hidden="true"></div>
+  <div class="modal-backdrop" id="playlistModalBackdrop" aria-hidden="true"></div>
+  <div class="modal-backdrop" id="addToPlModalBackdrop" aria-hidden="true"></div>
+
+  <!-- Web-fallback Floating HUD (always stays open on outside click; closes ONLY on X or H+J) -->
+  <div class="floating-hud" id="floatingHud" aria-hidden="true"></div>
+
+  <div class="app-toast" id="appToast" aria-live="polite">
+    <span class="app-toast-dot"></span>
+    <span id="appToastText"></span>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

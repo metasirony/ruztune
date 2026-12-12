@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RuzTune HUD</title>
+  <style>
+    :root {
+      --accent: #a3e635;
+      --accent-rgb: 163, 230, 53;
+      --text-on-accent: #0a0b0d;
+      --hud-alpha: 0.92;
+      --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-drag: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: transparent !important;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      color: #ffffff;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hud-stage {
+      width: 100%; height: 100%;
+      padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+      transition: opacity 0.28s var(--ease-ios), transform 0.32s var(--ease-ios);
+    }
+    .hud-stage.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    /* Dark & Light glass surfaces with live alpha controlled by --hud-alpha */
+    .hud-surface {
+      width: 100%; height: 100%;
+      background: rgba(16, 19, 23, var(--hud-alpha));
+      backdrop-filter: blur(28px) saturate(150%);
+      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, calc(0.14 * var(--hud-alpha) + 0.04));
+      color: #ffffff;
+      cursor: grab;
+      transition: background 0.22s ease, border-color 0.22s ease, opacity 0.22s ease;
+    }
+    .hud-surface:active { cursor: grabbing; }
+
+    [data-theme="light"] .hud-surface {
+      background: rgba(246, 248, 252, var(--hud-alpha));
+      border: 1px solid rgba(15, 23, 42, calc(0.14 * var(--hud-alpha) + 0.04));
+      color: #0a0b0d;
+    }
+
+    @keyframes vinylSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    /* 1. Compact Pill (Matches Prototype #1) */
+    .hud-surface.compact {
+      border-radius: 999px;
+      padding: 8px 12px 8px 9px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .art.vinyl {
+      position: relative;
+      border-radius: 999px !important;
+      flex-shrink: 0;
+      background: radial-gradient(circle at 30% 30%, rgba(var(--accent-rgb), 0.45), #111418 78%);
+      border: 2px solid rgba(var(--accent-rgb), 0.42);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      animation: vinylSpin 14s linear infinite;
+      animation-play-state: paused;
+    }
+    .art.vinyl.spinning {
+      animation-play-state: running;
+    }
+    /* Subtle vinyl grooves sheen */
+    .art.vinyl::before {
+      content: "";
+      position: absolute; inset: 0; border-radius: 999px; z-index: 2; pointer-events: none;
+      background:
+        conic-gradient(from 0deg, rgba(255,255,255,0.16) 0deg, transparent 55deg, rgba(255,255,255,0.12) 180deg, transparent 235deg, rgba(255,255,255,0.16) 360deg),
+        repeating-radial-gradient(circle, transparent 0px, transparent 4px, rgba(0,0,0,0.14) 5px);
+    }
+    /* Vinyl center spindle hole */
+    .art.vinyl::after {
+      content: "";
+      position: absolute; z-index: 3; pointer-events: none;
+      width: 11px; height: 11px; border-radius: 999px;
+      background: #0d1014;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    }
+    .compact .art.vinyl { width: 44px; height: 44px; }
+    .compact .art.vinyl::after { width: 9px; height: 9px; border-width: 1.5px; }
+    .compact .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .compact .title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .compact .artist { font-size: 11.5px; color: #9ba3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-theme="light"] .compact .artist { color: #56606e; }
+    .compact .ctrls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* 2. Expanded Card (Matches Prototype #2 + Vinyl Disc) */
+    .hud-surface.expanded {
+      border-radius: 24px;
+      padding: 18px 20px 16px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .expanded .top-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .expanded .art.vinyl { width: 62px; height: 62px; }
+    .expanded .art img, .compact .art img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; }
+    .expanded .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .expanded .title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .expanded .artist { font-size: 13px; color: #aeb6c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .expanded .album { font-size: 11.5px; color: #6e7785; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-theme="light"] .expanded .artist { color: #475569; }
+    [data-theme="light"] .expanded .album { color: #7c8798; }
+
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Progress bar + timestamps */
+    .prog-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .prog-track {
+      width: 100%; height: 4px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    [data-theme="light"] .prog-track { background: rgba(15, 23, 42, 0.12); }
+    .prog-fill {
+      height: 100%; width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.35s linear, background 0.2s ease;
+    }
+    .time-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 500; color: #8c95a3; font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls row */
+    .expanded .ctrls {
+      display: flex; align-items: center; justify-content: center; gap: 20px;
+    }
+
+    .ibtn {
+      width: 30px; height: 30px; border-radius: 999px; border: none;
+      background: transparent; color: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      opacity: 0.85;
+      transition: transform 0.2s var(--ease-ios), opacity 0.18s ease, color 0.18s ease, background 0.18s ease;
+    }
+    .ibtn:hover { opacity: 1; transform: scale(1.12); background: rgba(255, 255, 255, 0.08); }
+    .ibtn:active { transform: scale(0.92); }
+    .ibtn.muted { opacity: 0.5; }
+    .ibtn.active { color: var(--accent); opacity: 1; }
+
+    /* VK Add/Remove (+) Toggle Button */
+    .vk-add-btn {
+      width: 30px; height: 30px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: all 0.24s var(--ease-ios);
+    }
+    .vk-add-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.16);
+      transform: scale(1.1);
+    }
+    .vk-add-btn.in-vk {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent);
+    }
+    .vk-add-btn.in-vk:hover {
+      border-color: #f87171;
+      background: rgba(248, 113, 113, 0.18);
+      color: #f87171;
+    }
+    .vk-add-btn:active { transform: scale(0.9); }
+    .vk-add-btn.hidden { display: none; }
+
+    .close-btn {
+      width: 26px; height: 26px; border-radius: 999px; flex-shrink: 0;
+      border: none; background: rgba(255, 255, 255, 0.07);
+      color: #9ba3af; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: all 0.2s var(--ease-ios);
+    }
+    .close-btn:hover { background: rgba(248, 113, 113, 0.22); color: #ffffff; transform: scale(1.08); }
+    .close-btn:active { transform: scale(0.92); }
+
+    .pbtn {
+      width: 40px; height: 40px; border-radius: 999px; border: none;
+      background: var(--accent); color: var(--text-on-accent);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.35);
+      transition: transform 0.2s var(--ease-ios), background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .compact .pbtn { width: 34px; height: 34px; }
+    .pbtn:hover { transform: scale(1.09); box-shadow: 0 6px 22px rgba(var(--accent-rgb), 0.48); }
+    .pbtn:active { transform: scale(0.94); }
+  </style>
+</head>
+<body>
+  <div class="hud-stage" id="hudStage"></div>
+
+  <script>
+    const SVG = {
+      logo: '<img src="/assets/logo.png" alt="R" style="width:74%;height:74%;object-fit:contain" />',
+      prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="4" y="5" width="2.2" height="14" rx="1"/></svg>',
+      next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17.8" y="5" width="2.2" height="14" rx="1"/></svg>',
+      play: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px"><polygon points="6,4 20,12 6,20"/></svg>',
+      pause: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="4" width="4.5" height="16" rx="1.5"/><rect x="14" y="4" width="4.5" height="16" rx="1.5"/></svg>',
+      shuffle: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>',
+      repeat: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+      plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+      check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+      close: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    };
+
+    let currentMode = null;
+    let lastCover = "__init__";
+
+    function hexToRgb(hex) {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "#A3E635");
+      if (!m) return { r: 163, g: 230, b: 53 };
+      return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
+    }
+
+    function contrastText(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return lum > 0.56 ? "#0a0b0d" : "#ffffff";
+    }
+
+    function fmtTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return m + ":" + String(s).padStart(2, "0");
+    }
+
+    function applyHudOpacity(pct) {
+      const v = Math.max(20, Math.min(100, Number(pct) || 92));
+      const alpha = (v / 100).toFixed(3);
+      document.documentElement.style.setProperty("--hud-alpha", alpha);
+      // Also subtly scale stage opacity at very low settings so controls blend naturally
+      const stage = document.getElementById("hudStage");
+      if (stage && stage.classList.contains("visible")) {
+        stage.style.opacity = String(Math.max(0.35, Math.min(1, v / 100 + 0.15)));
+      }
+    }
+
+    async function sendCmd(cmd) {
+      await fetch("/api/player/cmd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd })
+      }).catch(() => {});
+      setTimeout(refreshHud, 120);
+    }
+
+    async function hideHud() {
+      onHudHide();
+      await fetch("/api/desktop/hud/hide", { method: "POST" }).catch(() => {});
+    }
+
+    function mountLayout(mode) {
+      currentMode = mode;
+      lastCover = "__init__";
+      const stage = document.getElementById("hudStage");
+      if (mode === "compact") {
+        stage.innerHTML = `
+          <div class="hud-surface compact" id="hudSurface">
+            <div class="art vinyl" id="hudArt">${SVG.logo}</div>
+            <div class="meta">
+              <div class="title" id="hudTitle">RuzTune</div>
+              <div class="artist" id="hudArtist">Ожидание трека</div>
+            </div>
+            <div class="ctrls">
+              <button class="ibtn" id="btnPrev" title="Предыдущий">${SVG.prev}</button>
+              <button class="pbtn" id="btnPlay" title="Пауза / Старт">${SVG.play}</button>
+              <button class="ibtn" id="btnNext" title="Следующий">${SVG.next}</button>
+              <button class="vk-add-btn" id="btnVkToggle" title="Добавить в Мою музыку ВК">${SVG.plus}</button>
+              <button class="close-btn" id="btnClose" title="Закрыть HUD">${SVG.close}</button>
+            </div>
+          </div>
+        `;
+      } else {
+        stage.innerHTML = `
+          <div class="hud-surface expanded" id="hudSurface">
+            <div class="top-row">
+              <div class="art vinyl" id="hudArt">${SVG.logo}</div>
+              <div class="meta">
+                <div class="title" id="hudTitle">RuzTune</div>
+                <div class="artist" id="hudArtist">Ожидание трека</div>
+                <div class="album" id="hudAlbum">Зажмите H + J (1 сек), чтобы скрыть</div>
+              </div>
+              <div class="top-actions">
+                <button class="vk-add-btn" id="btnVkToggle" title="Добавить в Мою музыку ВК">${SVG.plus}</button>
+                <button class="close-btn" id="btnClose" title="Закрыть HUD">${SVG.close}</button>
+              </div>
+            </div>
+
+            <div class="prog-wrap">
+              <div class="prog-track"><div class="prog-fill" id="hudProgFill"></div></div>
+              <div class="time-row">
+                <span id="hudCurTime">0:00</span>
+                <span id="hudDurTime">0:00</span>
+              </div>
+            </div>
+
+            <div class="ctrls">
+              <button class="ibtn muted" id="btnShuffle" title="Перемешать">${SVG.shuffle}</button>
+              <button class="ibtn" id="btnPrev" title="Предыдущий">${SVG.prev}</button>
+              <button class="pbtn" id="btnPlay" title="Пауза / Старт">${SVG.play}</button>
+              <button class="ibtn" id="btnNext" title="Следующий">${SVG.next}</button>
+              <button class="ibtn muted" id="btnRepeat" title="Повтор">${SVG.repeat}</button>
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById("btnPlay")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("play"); });
+      document.getElementById("btnPrev")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("prev"); });
+      document.getElementById("btnNext")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("next"); });
+      document.getElementById("btnShuffle")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("shuffle"); });
+      document.getElementById("btnRepeat")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("repeat"); });
+      document.getElementById("btnVkToggle")?.addEventListener("click", (e) => { e.stopPropagation(); sendCmd("toggle_vk"); });
+      document.getElementById("btnClose")?.addEventListener("click", (e) => { e.stopPropagation(); hideHud(); });
+
+      // Drag HUD smoothly by any non-button area
+      document.getElementById("hudSurface")?.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) return;
+        if (window.ipc) window.ipc.postMessage("drag_hud");
+      });
+    }
+
+    async function refreshHud() {
+      try {
+        const res = await fetch("/api/player/state");
+        const data = await res.json();
+        const np = data.nowPlaying || {};
+        const s = data.settings || {};
+
+        const mode = s.overlaySize === "compact" ? "compact" : "expanded";
+        if (currentMode !== mode) mountLayout(mode);
+
+        const accent = np.accent || s.accent || "#A3E635";
+        const { r, g, b } = hexToRgb(accent);
+        const effTheme = s.theme === "light" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", effTheme);
+        document.documentElement.style.setProperty("--accent", accent);
+        document.documentElement.style.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
+        document.documentElement.style.setProperty("--text-on-accent", contrastText(accent));
+        applyHudOpacity(s.overlayOpacity ?? 92);
+
+        const titleEl = document.getElementById("hudTitle");
+        const artistEl = document.getElementById("hudArtist");
+        const albumEl = document.getElementById("hudAlbum");
+        if (titleEl) titleEl.textContent = np.title || "RuzTune";
+        if (artistEl) artistEl.textContent = np.artist || "Ожидание трека";
+        if (albumEl) {
+          albumEl.textContent = np.isRadio
+            ? "Прямой эфир • Радио"
+            : (np.album || (np.id ? "RuzTune" : "Зажмите H + J (1 сек), чтобы скрыть"));
+        }
+
+        const coverKey = np.cover || "";
+        const artEl = document.getElementById("hudArt");
+        if (artEl) {
+          artEl.classList.toggle("spinning", Boolean(np.isPlaying));
+          if (coverKey !== lastCover) {
+            lastCover = coverKey;
+            artEl.innerHTML = coverKey ? `<img src="${coverKey.replace(/"/g, "&quot;")}" alt="" />` : SVG.logo;
+          }
+        }
+
+        const playBtn = document.getElementById("btnPlay");
+        if (playBtn) playBtn.innerHTML = np.isPlaying ? SVG.pause : SVG.play;
+
+        const progEl = document.getElementById("hudProgFill");
+        const curEl = document.getElementById("hudCurTime");
+        const durEl = document.getElementById("hudDurTime");
+        if (progEl) {
+          const pct = np.isRadio ? 100 : (np.duration > 0 ? Math.min(100, (np.currentTime / np.duration) * 100) : 0);
+          progEl.style.width = pct + "%";
+        }
+        if (curEl) curEl.textContent = np.isRadio ? "LIVE" : fmtTime(np.currentTime || 0);
+        if (durEl) durEl.textContent = np.isRadio ? "∞" : fmtTime(np.duration || 0);
+
+        const shufBtn = document.getElementById("btnShuffle");
+        if (shufBtn) shufBtn.className = "ibtn " + (np.shuffle ? "active" : "muted");
+
+        const repBtn = document.getElementById("btnRepeat");
+        if (repBtn) repBtn.className = "ibtn " + (np.repeat && np.repeat !== "off" ? "active" : "muted");
+
+        // VK Add / Remove (+) button — visible for VK tracks (when VK is connected)
+        const vkBtn = document.getElementById("btnVkToggle");
+        if (vkBtn) {
+          const canVkToggle = Boolean(np.vkConnected && !np.isRadio && np.vkOwnerId && np.vkAudioId);
+          vkBtn.classList.toggle("hidden", !canVkToggle);
+          vkBtn.classList.toggle("in-vk", Boolean(np.inVkLibrary));
+          vkBtn.innerHTML = np.inVkLibrary ? SVG.check : SVG.plus;
+          vkBtn.title = np.inVkLibrary
+            ? "Убрать из Моей музыки ВК"
+            : "Добавить в Мою музыку ВК";
+        }
+      } catch (e) {}
+    }
+
+    function onHudShow() {
+      const stage = document.getElementById("hudStage");
+      refreshHud().then(() => {
+        requestAnimationFrame(() => stage.classList.add("visible"));
+      });
+    }
+
+    function onHudHide() {
+      const stage = document.getElementById("hudStage");
+      stage.classList.remove("visible");
+    }
+
+    window.refreshHud = refreshHud;
+    window.applyHudOpacity = applyHudOpacity;
+    window.onHudShow = onHudShow;
+    window.onHudHide = onHudHide;
+
+    refreshHud().then(() => {
+      requestAnimationFrame(() => document.getElementById("hudStage").classList.add("visible"));
+    });
+    setInterval(refreshHud, 750);
+  </script>
+</body>
+</html>
