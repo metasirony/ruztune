@@ -1,4 +1,4 @@
-#[cfg(not(target_os = "android"))]
+#[cfg(not(mobile))]
 use ruztune_core::PlatformBridge;
 use ruztune_core::{start_server, CoreConfig};
 use std::{path::PathBuf, sync::Arc};
@@ -8,14 +8,12 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 mod android;
 #[cfg(not(mobile))]
 mod desktop;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 #[cfg(not(mobile))]
 mod tray;
-#[cfg(target_os = "ios")]
-struct Mobile;
-#[cfg(target_os = "ios")]
-impl PlatformBridge for Mobile {}
 
 fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
     #[cfg(not(mobile))]
@@ -53,10 +51,10 @@ pub fn run() {
         .setup(|app| {
             #[cfg(not(mobile))]
             let bridge = Arc::new(desktop::Desktop::new(app.handle().clone()));
-            #[cfg(target_os = "ios")]
-            let bridge = Arc::new(Mobile);
             #[cfg(target_os = "android")]
             let bridge = Arc::new(android::Android(app.handle().clone()));
+            #[cfg(target_os = "ios")]
+            let bridge = Arc::new(ios::Ios);
             let server = tauri::async_runtime::block_on(start_server(
                 CoreConfig {
                     data_dir: data_dir(app)?,
@@ -70,6 +68,8 @@ pub fn run() {
             linux_mpris::start(server.commands.clone(), bridge.states.subscribe());
             #[cfg(target_os = "android")]
             android::set_commands(server.commands.clone());
+            #[cfg(target_os = "ios")]
+            ios::set_commands(server.commands.clone());
             app.manage(server);
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::External(root.clone()))
@@ -85,6 +85,8 @@ pub fn run() {
                 .inner_size(1340., 860.)
                 .disable_drag_drop_handler();
             let _main = builder.build()?;
+            #[cfg(target_os = "ios")]
+            ios::install(&_main)?;
             #[cfg(target_os = "linux")]
             _main.with_webview(|view| {
                 use webkit2gtk::{SettingsExt, WebViewExt};
