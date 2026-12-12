@@ -4,6 +4,10 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg(not(mobile))]
 mod desktop;
+#[cfg(target_os = "linux")]
+mod linux_mpris;
+#[cfg(not(mobile))]
+mod tray;
 #[cfg(mobile)]
 struct Mobile;
 #[cfg(mobile)]
@@ -53,9 +57,11 @@ pub fn run() {
                     desktop: cfg!(not(mobile)),
                     ..Default::default()
                 },
-                bridge,
+                bridge.clone(),
             ))?;
             let root = url::Url::parse(&format!("http://{}/", server.addr))?;
+            #[cfg(target_os = "linux")]
+            linux_mpris::start(server.commands.clone(), bridge.states.subscribe());
             app.manage(server);
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::External(root.clone()))
@@ -70,7 +76,18 @@ pub fn run() {
                 .title("RuzTune")
                 .inner_size(1340., 860.)
                 .disable_drag_drop_handler();
-            builder.build()?;
+            let _main = builder.build()?;
+            #[cfg(target_os = "linux")]
+            _main.with_webview(|view| {
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                if let Some(settings) = view.inner().settings() {
+                    settings.set_media_playback_requires_user_gesture(false);
+                }
+            })?;
+            #[cfg(not(mobile))]
+            if let Err(error) = tray::install(app, bridge) {
+                eprintln!("System tray unavailable: {error}");
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

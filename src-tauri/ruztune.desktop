@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RuzTune
+Comment=Music player for local tracks, VK and internet radio
+Exec=ruztune
+Icon=ruztune
+Terminal=false
+Categories=AudioVideo;Audio;Player;

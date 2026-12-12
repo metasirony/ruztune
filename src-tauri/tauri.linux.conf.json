@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "Music",
+    "shortDescription": "Music player for local tracks, VK and internet radio",
+    "longDescription": "Play local audio, browse VK Music and listen to internet radio with desktop media controls.",
+    "linux": {
+      "deb": {
+        "section": "sound",
+        "desktopTemplate": "ruztune.desktop",
+        "depends": ["gstreamer1.0-plugins-good"],
+        "recommends": ["gstreamer1.0-plugins-bad", "gstreamer1.0-libav"]
+      },
+      "appimage": {"bundleMediaFramework": true}
+    }
+  }
+}
