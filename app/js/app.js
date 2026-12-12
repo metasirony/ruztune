@@ -1917,7 +1917,7 @@ function renderVkModal() {
   });
 
   document.getElementById("vkDirectLoginBtn").addEventListener("click", async () => {
-    if (state.isDesktop) {
+    if (state.isDesktop || window.__RUZTUNE_PLATFORM__.os === "android") {
       await api.openNativeVkLogin().catch(() => {});
       showToast("Открыто окно VK ID (Маруся) — войдите в свой аккаунт");
     } else {
