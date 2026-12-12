@@ -65,8 +65,8 @@ jobs:
           exe="$(plutil -extract CFBundleExecutable raw Info.plist)"
           file "$exe"
           lipo -info "$exe"
-          lipo -verify_arch arm64 "$exe"
-          xcrun vtool -show-build "$exe" | grep -E 'platform IOS$'
+          lipo "$exe" -verify_arch arm64
+          xcrun vtool -show-build "$exe" | awk '$1 == "platform" && $2 == "IOS" { found = 1 } END { exit !found }'
       - uses: actions/upload-artifact@v4
         with:
           name: RuzTune-ios-unsigned
