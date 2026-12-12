@@ -18,6 +18,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -27,7 +29,10 @@ jobs:
           sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358'
           echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
-          cargo install tauri-cli --version '=2.13.0' --locked
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tauri.tgz" \
+            https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-unknown-linux-gnu.tgz
+          echo "b1c20ce3911604d27a61b7c7db67bf621e316c6e9d75f52c4b77d78c7069d42a  $RUNNER_TEMP/tauri.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/tauri.tgz" -C "$HOME/.cargo/bin" cargo-tauri
       - name: Generate project and build release
         run: |
           cargo tauri android init --ci --skip-targets-install
