@@ -3,6 +3,8 @@ use tauri::{AppHandle, WebviewWindow};
 use url::Url;
 pub struct Desktop {
     app: AppHandle,
+    #[cfg(target_os = "linux")]
+    pub states: tokio::sync::watch::Sender<ruztune_core::PlayerState>,
     settings: std::sync::Mutex<serde_json::Value>,
 }
 const LOGIN: &str = "https://oauth.vk.com/authorize?client_id=6463690&display=page&redirect_uri=https://oauth.vk.com/blank.html&scope=audio,offline&response_type=token&v=5.131";
@@ -23,6 +25,8 @@ impl Desktop {
     pub fn new(app: AppHandle) -> Self {
         Self {
             app,
+            #[cfg(target_os = "linux")]
+            states: tokio::sync::watch::channel(Default::default()).0,
             settings: Default::default(),
         }
     }
@@ -35,6 +39,13 @@ impl Desktop {
             tauri::LogicalSize::new(400., 180.)
         };
         window.set_size(size)?;
+        // Wayland compositors own top-level placement.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("WAYLAND_DISPLAY").is_some()
+            && std::env::var("GDK_BACKEND").as_deref() != Ok("x11")
+        {
+            return Ok(());
+        }
         if let Some(screen) = window.current_monitor()? {
             let pos = settings["overlayPos"].as_i64().unwrap_or(8).clamp(0, 8) as i32;
             let area = screen.work_area();
@@ -90,6 +101,10 @@ impl Desktop {
     }
 }
 impl PlatformBridge for Desktop {
+    #[cfg(target_os = "linux")]
+    fn on_player_sync(&self, state: ruztune_core::PlayerState) {
+        self.states.send_replace(state);
+    }
     fn on_settings(&self, settings: &serde_json::Value) {
         let previous = std::mem::replace(&mut *self.settings.lock().unwrap(), settings.clone());
         if previous["overlayPos"] == settings["overlayPos"]
@@ -124,6 +139,8 @@ impl PlatformBridge for Desktop {
     }
     fn open_vk_login(&self) {
         if let Some(w) = self.app.get_webview_window("vk-login") {
+            let _ = w.show();
+            let _ = w.unminimize();
             let _ = w.set_focus();
             return;
         }
