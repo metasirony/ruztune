@@ -2,6 +2,9 @@
 import { api } from "./api.js";
 import { getContrastOnAccent, hexToRgb, mountColorWheel } from "./colorWheel.js";
 
+window.__RUZTUNE_PLATFORM__ ??= { os: "web", mobile: false };
+const mobileLayout = () => window.__RUZTUNE_PLATFORM__.mobile || matchMedia("(max-width: 768px)").matches;
+
 const DEFAULT_SETTINGS = {
   theme: "dark",
   accent: "#A3E635",
@@ -975,6 +978,7 @@ async function loadRadioStations(q = state.radioQuery, tag = state.radioTag) {
 
 // ===== Toggle HUD (Point 5: H + J always-on-top, closes ONLY on X or H + J) =====
 function toggleHudOverlay() {
+  if (mobileLayout()) return;
   if (state.isDesktop) {
     api.toggleNativeHud().catch(() => {});
   } else {
@@ -986,6 +990,7 @@ function toggleHudOverlay() {
 
 // ===== Views Rendering =====
 function renderTopBar() {
+  const tabIcons = { library: SVG.music, collections: SVG.sparkles, search: SVG.search, playlists: SVG.folder, settings: SVG.settings };
   const navTabs = [
     { id: "library", label: "Моя музыка" },
     { id: "collections", label: "Подборки" },
@@ -1015,7 +1020,7 @@ function renderTopBar() {
       </div>
 
       <nav class="floating-tab-bar">
-        ${navTabs.map((t) => `<button class="ftab ${state.tab === t.id ? "active" : ""}" data-tab="${t.id}">${t.label}</button>`).join("")}
+        ${navTabs.map((t) => `<button class="ftab ${state.tab === t.id ? "active" : ""}" data-tab="${t.id}" aria-label="${t.label}">${tabIcons[t.id]}<span>${t.label}</span></button>`).join("")}
       </nav>
 
       <div class="topbar-right">
@@ -1406,7 +1411,7 @@ function renderCollectionsView(animate = true) {
               return `
                 <div class="radio-card ${isCur ? "is-playing" : ""}" data-play-radio="${st.id}">
                   <div class="radio-icon" style="background:${st.accent || "linear-gradient(135deg,#2563eb,#0f172a)"}">
-                    ${st.favicon ? `<img src="${escapeHtml(st.favicon)}" alt="" onerror="this.replaceWith(document.createTextNode('${escapeHtml(initials)}'))" />` : escapeHtml(initials)}
+                    ${st.favicon ? `<img src="${escapeHtml(st.favicon)}" alt="${escapeHtml(initials)}" onerror="this.replaceWith(document.createTextNode(this.alt))" />` : escapeHtml(initials)}
                   </div>
                   <div class="tr-meta" style="flex:1">
                     <div class="radio-badge">${isCur ? `<span class="live-dot"></span><span>В ЭФИРЕ</span>` : `<span>LIVE${st.bitrate ? ` • ${st.bitrate}k` : ""}</span>`}</div>
@@ -1649,7 +1654,7 @@ function renderSettingsView(animate = true) {
         </div>
 
         <div class="settings-col">
-          <div class="cc-tile">
+          <div class="cc-tile desktop-only">
             <div>
               <div class="cc-title">Мини-плеер поверх всех окон (HUD)</div>
               <div class="cc-sub">Зажмите H + J на 1 секунду, чтобы открыть или скрыть поверх окон. Закрывается по ✕ или удержанием H + J</div>
@@ -1680,7 +1685,7 @@ function renderSettingsView(animate = true) {
             </div>
           </div>
 
-          <div class="cc-tile">
+          <div class="cc-tile desktop-only">
             <div>
               <div class="cc-title">Горячие клавиши</div>
               <div class="cc-sub">Нажмите на строку для переназначения. HUD — удержание H + J (1 сек), полный экран — Alt + Enter</div>
@@ -2600,9 +2605,15 @@ window.addEventListener("ruztune-vk-token", (e) => {
   if (token) connectVkWithToken(token, false);
 });
 
-window.addEventListener("ruztune-player-cmd", (e) => {
-  const cmd = e.detail?.cmd;
-  if (cmd === "play") togglePlayPause();
+function handlePlayerCommand(e) {
+  const { cmd, position } = e.detail || {};
+  // The legacy HUD calls its toggle "play". Native play should be idempotent.
+  if (cmd === "play" && e.type === "ruztune-player-cmd") togglePlayPause();
+  else if ((cmd === "resume" || cmd === "play") && !state.isPlaying) togglePlayPause();
+  else if (cmd === "pause" && state.isPlaying) togglePlayPause();
+  else if (cmd === "seek" && Number.isFinite(position) && state.duration > 0) {
+    audioEl.currentTime = Math.max(0, Math.min(position, state.duration));
+  }
   else if (cmd === "next") playNext(false);
   else if (cmd === "prev") playPrev();
   else if (cmd === "shuffle") {
@@ -2619,7 +2630,22 @@ window.addEventListener("ruztune-player-cmd", (e) => {
   } else if (cmd === "toggle_vk") {
     if (state.currentItem) toggleTrackInVk(state.currentItem);
   }
-});
+}
+window.addEventListener("ruztune-player-cmd", handlePlayerCommand);
+window.addEventListener("ruztune-media-cmd", handlePlayerCommand);
+
+async function listenForCommands() {
+  while (true) {
+    try {
+      const response = await fetch("/api/player/cmd", { cache: "no-store" });
+      if (!response.ok) throw new Error(response.status);
+      const detail = await response.json();
+      if (detail) window.dispatchEvent(new CustomEvent("ruztune-player-cmd", { detail }));
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+  }
+}
 
 window.addEventListener("ruztune-hud-visible", (e) => {
   state.settings.overlayEnabled = Boolean(e.detail?.visible);
@@ -2643,7 +2669,7 @@ function eventToCombo(e) {
 
 window.addEventListener("keydown", (e) => {
   // Alt + Enter -> Fullscreen toggle (works anywhere in the open app window!)
-  if (e.altKey && (e.key === "Enter" || e.code === "Enter") && !state.recordingHotkey) {
+  if (!mobileLayout() && e.altKey && (e.key === "Enter" || e.code === "Enter") && !state.recordingHotkey) {
     e.preventDefault();
     if (state.isDesktop) {
       api.toggleFullscreen().catch(() => {});
@@ -2681,7 +2707,7 @@ window.addEventListener("keydown", (e) => {
 
   // 1-second hold H + J for HUD toggle in web mode (in native .exe, Rust handles it globally!)
   heldCodes.add(e.code);
-  if (!state.isDesktop && heldCodes.has("KeyH") && heldCodes.has("KeyJ") && !hjHoldTimer && !hjTriggered) {
+  if ((!state.isDesktop || state.commandQueue) && heldCodes.has("KeyH") && heldCodes.has("KeyJ") && !hjHoldTimer && !hjTriggered) {
     hjHoldTimer = setTimeout(() => {
       hjHoldTimer = null;
       hjTriggered = true;
@@ -2724,6 +2750,8 @@ async function init() {
   try {
     const res = await api.getState();
     state.isDesktop = Boolean(res.desktop);
+    state.commandQueue = Boolean(res.commandQueue);
+    if (state.commandQueue) void listenForCommands();
     state.musicDir = res.musicDir || "";
     state.downloadsDir = res.downloadsDir || "";
     const saved = res.state || {};

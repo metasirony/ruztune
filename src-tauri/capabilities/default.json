@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The loopback UI uses HTTP and needs no native IPC permissions.",
+  "windows": ["main", "hud"],
+  "permissions": []
+}

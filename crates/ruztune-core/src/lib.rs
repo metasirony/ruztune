@@ -1,0 +1,354 @@
+//! Loopback server shared by the desktop, mobile and headless players.
+use axum::{
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use tokio::{
+    fs,
+    sync::{mpsc, oneshot, Mutex},
+};
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
+use url::Url;
+mod library;
+mod media;
+mod radio;
+mod vk;
+
+#[derive(Clone, Debug, Deserialize, Serialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayerState {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub cover: Option<String>,
+    pub is_playing: bool,
+    pub is_radio: bool,
+    pub current_time: f64,
+    pub duration: f64,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum PlayerCommand {
+    /// Legacy HUD toggle. Native play requests should send Resume.
+    Play,
+    Pause,
+    Resume,
+    Next,
+    Prev,
+    Seek {
+        position: f64,
+    },
+    Shuffle,
+    Repeat,
+    ToggleVk,
+}
+
+pub trait PlatformBridge: Send + Sync + 'static {
+    fn open_vk_login(&self) {}
+    fn toggle_fullscreen(&self) {}
+    fn toggle_hud(&self) {}
+    fn show_hud(&self) {}
+    fn hide_hud(&self) {}
+    fn drag_hud(&self) {}
+    fn on_settings(&self, _settings: &Value) {}
+    fn on_player_sync(&self, _state: PlayerState) {}
+}
+
+pub struct Headless;
+impl PlatformBridge for Headless {}
+pub struct CoreConfig {
+    pub bind: SocketAddr,
+    pub data_dir: PathBuf,
+    pub app_dir: Option<PathBuf>,
+    pub desktop: bool,
+}
+
+impl Default for CoreConfig {
+    fn default() -> Self {
+        Self {
+            bind: ([127, 0, 0, 1], 0).into(),
+            data_dir: "data".into(),
+            app_dir: None,
+            desktop: false,
+        }
+    }
+}
+/// Keep this handle alive. Send shutdown then await task for graceful exit.
+pub struct RunningServer {
+    pub addr: SocketAddr,
+    pub shutdown: oneshot::Sender<()>,
+    pub commands: mpsc::Sender<PlayerCommand>,
+    pub task: tokio::task::JoinHandle<std::io::Result<()>>,
+}
+
+struct App {
+    config: CoreConfig,
+    bridge: Arc<dyn PlatformBridge>,
+    state: Mutex<Value>,
+    now: Mutex<PlayerState>,
+    commands: mpsc::Sender<PlayerCommand>,
+    queue: Mutex<mpsc::Receiver<PlayerCommand>>,
+    client: reqwest::Client,
+    vk_base: String,
+}
+
+type Shared = Arc<App>;
+#[derive(Debug)]
+struct Error(StatusCode, String);
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error":self.1}))).into_response()
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Self(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+    }
+}
+
+impl From<reqwest::Error> for Error {
+    fn from(e: reqwest::Error) -> Self {
+        Self(StatusCode::BAD_GATEWAY, e.without_url().to_string())
+    }
+}
+
+fn bad(msg: &str) -> Error {
+    Error(StatusCode::BAD_REQUEST, msg.into())
+}
+
+type Api<T = Json<Value>> = Result<T, Error>;
+fn ok() -> Json<Value> {
+    Json(json!({"ok":true}))
+}
+
+impl App {
+    async fn update(&self, change: impl FnOnce(&mut Value)) -> Api {
+        let mut current = self.state.lock().await;
+        let mut next = current.clone();
+        change(&mut next);
+        library::save(&self.config.data_dir, &next).await?;
+        *current = next;
+        Ok(ok())
+    }
+}
+
+pub async fn start_server(
+    config: CoreConfig,
+    bridge: Arc<dyn PlatformBridge>,
+) -> anyhow::Result<RunningServer> {
+    serve(config, bridge, "https://api.vk.com/method/".into()).await
+}
+
+async fn serve(
+    config: CoreConfig,
+    bridge: Arc<dyn PlatformBridge>,
+    vk_base: String,
+) -> anyhow::Result<RunningServer> {
+    let state = library::load(&config.data_dir).await?;
+    bridge.on_settings(&state["settings"]);
+    let listener = tokio::net::TcpListener::bind(config.bind).await?;
+    let addr = listener.local_addr()?;
+    let (shutdown, stop) = oneshot::channel();
+    let (commands, rx) = mpsc::channel(64);
+    let app = Arc::new(App {
+        config,
+        vk_base,
+        bridge,
+        state: Mutex::new(state),
+        now: Mutex::default(),
+        commands: commands.clone(),
+        queue: Mutex::new(rx),
+        client: reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?,
+    });
+    let router = Router::new()
+        .route(
+            "/api/health",
+            get(|State(a): State<Shared>| async move {
+                Json(json!({"ok":true,"app":"RuzTune","engine":"Rust","desktop":a.config.desktop}))
+            }),
+        )
+        .route("/api/state", get(snapshot))
+        .route("/api/state/settings", post(library::settings))
+        .route("/api/state/playlists", post(library::playlists))
+        .route("/api/state/favorites", post(library::favorite))
+        .route(
+            "/api/local/upload",
+            post(library::upload).layer(DefaultBodyLimit::max(library::MAX)),
+        )
+        .route("/api/local/duration", post(library::duration))
+        .route("/api/local/tracks/{id}", delete(library::remove))
+        .route("/music/{filename}", get(library::music))
+        .route("/api/download", get(media::download))
+        .route("/api/download/save", post(media::save))
+        .route("/api/vk/stream", get(media::stream))
+        .route("/api/radio/stream", get(media::stream))
+        .route("/api/cover-proxy", get(media::stream))
+        .route("/api/radio/stations", get(radio::stations))
+        .route("/api/vk/connect", post(vk::connect))
+        .route("/api/vk/disconnect", post(vk::disconnect))
+        .route("/api/vk/playlist_tracks", post(vk::playlist))
+        .route("/api/vk/search", post(vk::search))
+        .route("/api/vk/audio/{action}", post(vk::modify))
+        .route("/api/vk/mixes", post(vk::mixes))
+        .route("/api/mix/played", post(vk::played))
+        .route("/api/player/state", get(player))
+        .route("/api/player/sync", post(sync))
+        .route("/api/player/cmd", post(command).get(receive))
+        .route("/api/desktop/{*action}", post(desktop))
+        .fallback(get(asset))
+        .with_state(app)
+        .layer(axum::middleware::from_fn(
+            move |req: Request, next: axum::middleware::Next| async move {
+                {
+                    let hdr = |k| {
+                        req.headers()
+                            .get(k)
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("")
+                    };
+                    let host = hdr(header::HOST);
+                    let origin = hdr(header::ORIGIN);
+                    if (host != addr.to_string() && host != format!("localhost:{}", addr.port()))
+                        || (!origin.is_empty() && origin != format!("http://{host}"))
+                    {
+                        return Error(StatusCode::FORBIDDEN, "Invalid origin".into())
+                            .into_response();
+                    }
+                }
+                let mut res = next.run(req).await;
+                if res.status().is_client_error()
+                    && !res.headers().contains_key(header::CONTENT_RANGE)
+                    && !res
+                        .headers()
+                        .get(header::CONTENT_TYPE)
+                        .is_some_and(|v| v == "application/json")
+                {
+                    let code = res.status();
+                    res = Error(code, code.to_string()).into_response();
+                }
+                res.headers_mut()
+                    .entry(header::CACHE_CONTROL)
+                    .or_insert(axum::http::HeaderValue::from_static("no-store"));
+                res
+            },
+        ));
+    let task = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(async {
+                let _ = stop.await;
+            })
+            .await
+    });
+    Ok(RunningServer {
+        addr,
+        shutdown,
+        commands,
+        task,
+    })
+}
+
+async fn snapshot(State(a): State<Shared>) -> Json<Value> {
+    let root = &a.config.data_dir;
+    Json(json!({
+        "desktop": a.config.desktop,
+        "commandQueue": true,
+        "musicDir": root.join("music"),
+        "downloadsDir": root.join("downloads"),
+        "state": *a.state.lock().await
+    }))
+}
+
+async fn sync(State(a): State<Shared>, Json(np): Json<PlayerState>) -> Json<Value> {
+    *a.now.lock().await = np.clone();
+    a.bridge.on_player_sync(np);
+    ok()
+}
+
+async fn player(State(a): State<Shared>) -> Json<Value> {
+    Json(json!({"nowPlaying":*a.now.lock().await,"settings":a.state.lock().await["settings"]}))
+}
+
+async fn command(State(a): State<Shared>, Json(cmd): Json<PlayerCommand>) -> Api {
+    a.commands
+        .try_send(cmd)
+        .map_err(|_| Error(StatusCode::TOO_MANY_REQUESTS, "Queue full".into()))?;
+    Ok(ok())
+}
+
+async fn receive(State(a): State<Shared>) -> Json<Option<PlayerCommand>> {
+    Json(
+        tokio::time::timeout(Duration::from_secs(15), async {
+            a.queue.lock().await.recv().await
+        })
+        .await
+        .ok()
+        .flatten(),
+    )
+}
+
+async fn desktop(State(a): State<Shared>, Path(action): Path<String>) -> Api {
+    match action.as_str() {
+        "vk-login" => a.bridge.open_vk_login(),
+        "fullscreen" => a.bridge.toggle_fullscreen(),
+        "hud/toggle" => a.bridge.toggle_hud(),
+        "hud/show" => a.bridge.show_hud(),
+        "hud/hide" => a.bridge.hide_hud(),
+        "hud/drag" => a.bridge.drag_hud(),
+        _ => return Err(Error(StatusCode::NOT_FOUND, "Not found".into())),
+    }
+    Ok(Json(json!({"ok":true,"native":a.config.desktop})))
+}
+
+static ASSETS: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/../../app");
+async fn asset(State(a): State<Shared>, req: Request) -> Response {
+    let path = match req.uri().path() {
+        "/" => "index.html",
+        "/hud" => "hud.html",
+        v => v.trim_start_matches('/'),
+    };
+    if path
+        .split('/')
+        .any(|p| p.starts_with('.') || p.contains(['\\', ':']))
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if let Some(dir) = &a.config.app_dir {
+        let file = dir.join(path);
+        if file.is_file() {
+            return ServeFile::new(file)
+                .oneshot(req)
+                .await
+                .unwrap()
+                .into_response();
+        }
+    }
+    match ASSETS.get_file(path) {
+        Some(f) => (
+            [(
+                header::CONTENT_TYPE,
+                mime_guess::from_path(path)
+                    .first_or_octet_stream()
+                    .to_string(),
+            )],
+            f.contents(),
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}

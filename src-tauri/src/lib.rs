@@ -1,0 +1,84 @@
+use ruztune_core::{start_server, CoreConfig, PlatformBridge};
+use std::{path::PathBuf, sync::Arc};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(not(mobile))]
+mod desktop;
+#[cfg(mobile)]
+struct Mobile;
+#[cfg(mobile)]
+impl PlatformBridge for Mobile {}
+
+fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
+    #[cfg(not(mobile))]
+    if std::path::Path::new("data").is_dir() {
+        return Ok(std::env::current_dir()?.join("data"));
+    }
+    app.path().app_data_dir()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    #[cfg(not(mobile))]
+    if std::env::args().any(|a| a == "--headless") || std::env::var_os("RUZTUNE_HEADLESS").is_some()
+    {
+        let port = std::env::var("PORT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(8787);
+        tauri::async_runtime::block_on(async move {
+            let server = start_server(
+                CoreConfig {
+                    bind: ([127, 0, 0, 1], port).into(),
+                    ..Default::default()
+                },
+                Arc::new(ruztune_core::Headless),
+            )
+            .await
+            .expect("Start headless server");
+            println!("RuzTune listening on http://{}", server.addr);
+            server.task.await.expect("Server task").expect("Serve HTTP")
+        });
+        return;
+    }
+    tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(not(mobile))]
+            let bridge = Arc::new(desktop::Desktop::new(app.handle().clone()));
+            #[cfg(mobile)]
+            let bridge = Arc::new(Mobile);
+            let server = tauri::async_runtime::block_on(start_server(
+                CoreConfig {
+                    data_dir: data_dir(app)?,
+                    desktop: cfg!(not(mobile)),
+                    ..Default::default()
+                },
+                bridge,
+            ))?;
+            let root = url::Url::parse(&format!("http://{}/", server.addr))?;
+            app.manage(server);
+            let builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(root.clone()))
+                    .initialization_script(format!(
+                        "window.__RUZTUNE_PLATFORM__ = {{os:'{}',mobile:{}}};",
+                        std::env::consts::OS,
+                        cfg!(mobile)
+                    ))
+                    .on_navigation(move |url| url.origin() == root.origin());
+            #[cfg(not(mobile))]
+            let builder = builder
+                .title("RuzTune")
+                .inner_size(1340., 860.)
+                .disable_drag_drop_handler();
+            builder.build()?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            #[cfg(not(mobile))]
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0)
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Run RuzTune");
+}

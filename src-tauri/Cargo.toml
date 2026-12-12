@@ -1,0 +1,17 @@
+[package]
+name = "ruztune"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ruztune_lib"
+crate-type = ["staticlib","cdylib","rlib"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+ruztune-core = {path="../crates/ruztune-core"}
+serde_json = "1"
+url = "2"

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "radio_record",
+    "name": "Radio Record",
+    "tags": "Электроника, Dance",
+    "url": "https://radiorecord.hostingradio.ru/rr_main96.aacp",
+    "accent": "linear-gradient(135deg, #2563eb, #0f172a)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 320
+  },
+  {
+    "id": "radio_europaplus",
+    "name": "Европа Плюс",
+    "tags": "Поп, Хиты",
+    "url": "https://ep128.hostingradio.ru:8030/ep128",
+    "accent": "linear-gradient(135deg, #db2777, #1e1b4b)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 128
+  },
+  {
+    "id": "radio_dfm",
+    "name": "DFM",
+    "tags": "Электроника, Клубная",
+    "url": "https://dfm.hostingradio.ru/dfm96.aacp",
+    "accent": "linear-gradient(135deg, #7c3aed, #171026)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_maximum",
+    "name": "Радио MAXIMUM",
+    "tags": "Рок, Альтернатива",
+    "url": "https://maximum.hostingradio.ru/maximum96.aacp",
+    "accent": "linear-gradient(135deg, #dc2626, #1c1010)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_montecarlo",
+    "name": "Monte Carlo",
+    "tags": "Чилл, Lounge",
+    "url": "https://montecarlo.hostingradio.ru/montecarlo96.aacp",
+    "accent": "linear-gradient(135deg, #d97706, #1c160c)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_record_chill",
+    "name": "Record Chill-Out",
+    "tags": "Чилл, Lo-Fi",
+    "url": "https://radiorecord.hostingradio.ru/chil96.aacp",
+    "accent": "linear-gradient(135deg, #059669, #0b1c17)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_record_synth",
+    "name": "Record Synthwave",
+    "tags": "Синтвейв, Ретро",
+    "url": "https://radiorecord.hostingradio.ru/synth96.aacp",
+    "accent": "linear-gradient(135deg, #a855f7, #131126)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_record_lofi",
+    "name": "Record Lo-Fi",
+    "tags": "Lo-Fi, Для работы",
+    "url": "https://radiorecord.hostingradio.ru/lofi96.aacp",
+    "accent": "linear-gradient(135deg, #65a30d, #101c0e)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_record_rap",
+    "name": "Record Black / Hip-Hop",
+    "tags": "Рэп, Хип-хоп",
+    "url": "https://radiorecord.hostingradio.ru/yo96.aacp",
+    "accent": "linear-gradient(135deg, #ea580c, #1f140d)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_record_deep",
+    "name": "Record Deep",
+    "tags": "Электроника, Deep House",
+    "url": "https://radiorecord.hostingradio.ru/deep96.aacp",
+    "accent": "linear-gradient(135deg, #0284c7, #0c1926)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 96
+  },
+  {
+    "id": "radio_nashe",
+    "name": "НАШЕ Радио",
+    "tags": "Рок, Русский рок",
+    "url": "https://nashe1.hostingradio.ru:18000/nashe20-128.mp3",
+    "accent": "linear-gradient(135deg, #b91c1c, #1a1111)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 128
+  },
+  {
+    "id": "radio_jazz",
+    "name": "Радио JAZZ",
+    "tags": "Джаз, Инструментал",
+    "url": "https://nashe1.hostingradio.ru/jazz-128.mp3",
+    "accent": "linear-gradient(135deg, #0d9488, #0f1c1c)",
+    "country": "RU",
+    "favicon": "",
+    "bitrate": 128
+  }
+]

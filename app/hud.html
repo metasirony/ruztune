@@ -339,7 +339,9 @@
       // Drag HUD smoothly by any non-button area
       document.getElementById("hudSurface")?.addEventListener("mousedown", (e) => {
         if (e.target.closest("button")) return;
-        if (window.ipc) window.ipc.postMessage("drag_hud");
+        if (window.__RUZTUNE_HUD_DRAG__) {
+          fetch("/api/desktop/hud/drag", { method: "POST" }).catch(() => {});
+        } else if (window.ipc) window.ipc.postMessage("drag_hud");
       });
     }
 

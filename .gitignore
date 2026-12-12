@@ -1,0 +1,9 @@
+/target/
+node_modules/
+/data/state.json*
+/data/music/*
+/data/downloads/*
+!/data/*/.gitkeep
+*.cany
+/src-tauri/gen/
+.DS_Store
