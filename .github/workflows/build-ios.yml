@@ -34,6 +34,7 @@ jobs:
       - name: Generate device project
         run: |
           cargo tauri ios init --ci
+          cargo tauri icon src-tauri/icons/icon-mobile.png
           ruby src-tauri/mobile/ios/overlay.rb
           cd src-tauri/gen/apple
           xcodegen generate

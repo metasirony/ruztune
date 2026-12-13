@@ -108,6 +108,7 @@ jobs:
       - name: Generate project and build release
         run: |
           cargo tauri android init --ci --skip-targets-install
+          cargo tauri icon src-tauri/icons/icon-mobile.png
           bash src-tauri/android/apply.sh
           cargo tauri android build --ci --apk --target aarch64
       - name: Align, sign and verify
@@ -170,6 +171,7 @@ jobs:
       - name: Generate device project
         run: |
           cargo tauri ios init --ci
+          cargo tauri icon src-tauri/icons/icon-mobile.png
           ruby src-tauri/mobile/ios/overlay.rb
           cd src-tauri/gen/apple
           xcodegen generate

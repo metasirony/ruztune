@@ -9,9 +9,34 @@ use tauri::{async_runtime::Sender, AppHandle, Manager};
 pub struct Android(pub AppHandle);
 
 static COMMANDS: OnceLock<Sender<PlayerCommand>> = OnceLock::new();
+static BASE_URL: OnceLock<url::Url> = OnceLock::new();
 
 pub fn set_commands(sender: Sender<PlayerCommand>) {
     COMMANDS.set(sender).expect("one player server per process");
+}
+
+pub fn set_base_url(url: url::Url) {
+    let _ = BASE_URL.set(url);
+}
+
+fn resolve_cover_url(cover: Option<&str>) -> String {
+    let Some(raw) = cover.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    let Some(base) = BASE_URL.get() else {
+        return String::new();
+    };
+    if raw.starts_with("http://") || raw.starts_with("https://") {
+        if let Ok(mut u) = base.join("/api/cover-proxy") {
+            u.query_pairs_mut().append_pair("url", raw);
+            return u.to_string();
+        }
+    } else if raw.starts_with('/') {
+        if let Ok(u) = base.join(raw) {
+            return u.to_string();
+        }
+    }
+    String::new()
 }
 
 impl Android {
@@ -45,10 +70,11 @@ impl PlatformBridge for Android {
     }
 
     fn on_player_sync(&self, state: PlayerState) {
-        // Keep artwork and arbitrary frontend fields out of the Android bridge.
+        let cover_url = resolve_cover_url(state.cover.as_deref());
         self.dispatch(
             serde_json::json!({
                 "title": state.title, "artist": state.artist, "album": state.album,
+                "cover": cover_url,
                 "playing": state.is_playing, "radio": state.is_radio,
                 "position": state.current_time, "duration": state.duration
             })

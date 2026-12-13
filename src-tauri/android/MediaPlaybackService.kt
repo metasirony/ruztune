@@ -7,18 +7,28 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class MediaPlaybackService : Service() {
     companion object {
         private const val CHANNEL = "playback"
         private const val ID = 1
+        private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
+        private const val MAX_ARTWORK_DIM = 512
         // Activity and service share the main looper. Avoid sending every
         // progress tick through startForegroundService or a Binder parcel.
         private var current: MediaPlaybackService? = null
@@ -30,7 +40,7 @@ class MediaPlaybackService : Service() {
                 it.update(state)
                 return
             }
-            if (!state.getBoolean("playing")) return
+            if (!state.optBoolean("playing", false)) return
             val intent = Intent(context, MediaPlaybackService::class.java)
             try {
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
@@ -44,7 +54,12 @@ class MediaPlaybackService : Service() {
 
     private lateinit var session: MediaSession
     private lateinit var wake: PowerManager.WakeLock
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var previous: JSONObject? = null
+    private var currentCoverUrl: String = ""
+    private var loadedCoverUrl: String = ""
+    private var loadedArtwork: Bitmap? = null
     private external fun playerCommand(message: String)
 
     private fun send(cmd: String, position: Long? = null) {
@@ -90,9 +105,9 @@ class MediaPlaybackService : Service() {
     }
 
     private fun update(state: JSONObject) {
-        val playing = state.getBoolean("playing")
-        val duration = (state.getDouble("duration") * 1000).toLong()
-        val seekable = !state.getBoolean("radio") && duration > 0
+        val playing = state.optBoolean("playing", false)
+        val duration = (state.optDouble("duration", 0.0) * 1000).toLong()
+        val seekable = !state.optBoolean("radio", false) && duration > 0
         val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
             PlaybackState.ACTION_SKIP_TO_NEXT
@@ -100,30 +115,60 @@ class MediaPlaybackService : Service() {
             .setActions(if (seekable) actions or PlaybackState.ACTION_SEEK_TO else actions)
             .setState(
                 if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                (state.getDouble("position") * 1000).toLong(), if (playing) 1f else 0f
+                (state.optDouble("position", 0.0) * 1000).toLong(), if (playing) 1f else 0f
             ).build())
 
         val old = previous
         previous = state
-        if (old != null && listOf("title", "artist", "album", "playing", "duration", "radio")
-                .all { old.get(it) == state.get(it) }) return
+        if (old != null && listOf("title", "artist", "album", "cover", "playing", "duration", "radio")
+                .all { old.opt(it) == state.opt(it) }) return
 
-        val title = state.getString("title")
-        val artist = state.getString("artist")
-        val album = state.getString("album")
-        session.setMetadata(MediaMetadata.Builder()
+        val coverUrl = state.optString("cover", "").trim()
+        if (coverUrl != currentCoverUrl) {
+            currentCoverUrl = coverUrl
+            if (coverUrl.isEmpty()) {
+                loadedCoverUrl = ""
+                loadedArtwork = null
+            } else if (coverUrl != loadedCoverUrl) {
+                loadedCoverUrl = ""
+                loadedArtwork = null
+                fetchArtworkAsync(coverUrl)
+            }
+        }
+
+        val art = if (coverUrl.isNotEmpty() && loadedCoverUrl == coverUrl) loadedArtwork else null
+        publishMetadataAndNotification(state, art)
+
+        if (playing && !wake.isHeld) wake.acquire()
+        if (!playing && wake.isHeld) wake.release()
+    }
+
+    private fun publishMetadataAndNotification(state: JSONObject, artwork: Bitmap?) {
+        val playing = state.optBoolean("playing", false)
+        val duration = (state.optDouble("duration", 0.0) * 1000).toLong()
+        val seekable = !state.optBoolean("radio", false) && duration > 0
+        val title = state.optString("title", "RuzTune")
+        val artist = state.optString("artist", "")
+        val album = state.optString("album", "")
+
+        val metaBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, if (seekable) duration else -1L)
-            .build())
+        if (artwork != null) {
+            metaBuilder
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork)
+        }
+        session.setMetadata(metaBuilder.build())
 
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
             else Notification.Builder(this)
-        val notification = builder.setSmallIcon(android.R.drawable.ic_media_play)
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title).setContentText(artist).setSubText(album)
             .setContentIntent(open).setOnlyAlertOnce(true).setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(playing)
@@ -133,10 +178,65 @@ class MediaPlaybackService : Service() {
             .addAction(if (playing) control("pause", android.R.drawable.ic_media_pause)
                 else control("resume", android.R.drawable.ic_media_play))
             .addAction(control("next", android.R.drawable.ic_media_next))
-            .build()
-        startForeground(ID, notification)
-        if (playing && !wake.isHeld) wake.acquire()
-        if (!playing && wake.isHeld) wake.release()
+        if (artwork != null) {
+            builder.setLargeIcon(artwork)
+        }
+        startForeground(ID, builder.build())
+    }
+
+    private fun fetchArtworkAsync(urlStr: String) {
+        if (!urlStr.startsWith("http://127.0.0.1:")) return
+        artworkExecutor.execute {
+            val bmp = downloadBitmap(urlStr) ?: return@execute
+            mainHandler.post {
+                if (current !== this || currentCoverUrl != urlStr) return@post
+                loadedCoverUrl = urlStr
+                loadedArtwork = bmp
+                latest?.let { publishMetadataAndNotification(it, bmp) }
+            }
+        }
+    }
+
+    private fun downloadBitmap(urlStr: String): Bitmap? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 3000
+                readTimeout = 5000
+                instanceFollowRedirects = false
+            }
+            if (conn.responseCode !in 200..299) return null
+            val out = ByteArrayOutputStream()
+            conn.inputStream.use { input ->
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_ARTWORK_BYTES) return null
+                    out.write(buf, 0, n)
+                }
+            }
+            val bytes = out.toByteArray()
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val maxSide = maxOf(decoded.width, decoded.height)
+            if (maxSide > MAX_ARTWORK_DIM) {
+                val scale = MAX_ARTWORK_DIM.toFloat() / maxSide.toFloat()
+                val w = maxOf(1, (decoded.width * scale).toInt())
+                val h = maxOf(1, (decoded.height * scale).toInt())
+                val scaled = Bitmap.createScaledBitmap(decoded, w, h, true)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            } else {
+                decoded
+            }
+        } catch (error: Exception) {
+            Log.w("RuzTune", "Artwork load failed", error)
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -149,6 +249,8 @@ class MediaPlaybackService : Service() {
     override fun onDestroy() {
         current = null
         latest = null
+        loadedArtwork = null
+        artworkExecutor.shutdownNow()
         session.release()
         if (wake.isHeld) wake.release()
         stopForeground(STOP_FOREGROUND_REMOVE)

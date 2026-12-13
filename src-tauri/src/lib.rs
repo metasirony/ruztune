@@ -67,7 +67,10 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             linux_mpris::start(server.commands.clone(), bridge.states.subscribe());
             #[cfg(target_os = "android")]
-            android::set_commands(server.commands.clone());
+            {
+                android::set_base_url(root.clone());
+                android::set_commands(server.commands.clone());
+            }
             #[cfg(target_os = "ios")]
             ios::set_commands(server.commands.clone());
             app.manage(server);

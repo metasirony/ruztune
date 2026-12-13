@@ -118,10 +118,21 @@ private final class Player {
 
     private func updateArtwork(_ cover: String?) {
         // Use the core's image proxy and its public-address checks.
-        var components = view?.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
-        components?.path = "/api/cover-proxy"
-        components?.queryItems = [URLQueryItem(name: "url", value: cover)]
-        let url = cover == nil ? nil : components?.url
+        let trimmed = cover?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = (trimmed?.isEmpty == false) ? trimmed : nil
+        var url: URL? = nil
+        if let raw = raw, var components = view?.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) {
+            components.fragment = nil
+            if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+                components.path = "/api/cover-proxy"
+                components.queryItems = [URLQueryItem(name: "url", value: raw)]
+                url = components.url
+            } else if raw.hasPrefix("/") {
+                components.path = raw
+                components.queryItems = nil
+                url = components.url
+            }
+        }
         guard url != artworkURL else { return }
         artworkURL = url
         artworkTask?.cancel()

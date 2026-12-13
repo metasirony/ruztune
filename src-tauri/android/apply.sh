@@ -8,6 +8,9 @@ test -f "$package/MainActivity.kt"
 cp ./*.kt "$package/"
 cp network_security_config.xml "$main/res/xml/"
 cp player.pro "$app/"
+if [ -f "$main/res/values/ic_launcher_background.xml" ]; then
+  sed -i 's/#[0-9A-Fa-f]\{6,8\}/#000000/g' "$main/res/values/ic_launcher_background.xml"
+fi
 if ! grep -q 'android:networkSecurityConfig' "$main/AndroidManifest.xml"; then
   sed -i '
     /android.permission.INTERNET/a\

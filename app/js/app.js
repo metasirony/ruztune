@@ -501,11 +501,50 @@ function getDisplayedTracks() {
 // ===== Audio Engine & Native HUD Sync =====
 const audioEl = document.getElementById("audioEngine");
 
+let mediaSessionBound = false;
+let lastMediaSessionKey = "";
+
+function syncWebMediaSession(cur) {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  try {
+    if (!mediaSessionBound) {
+      mediaSessionBound = true;
+      navigator.mediaSession.setActionHandler("play", () => { if (!state.isPlaying) togglePlayPause(); });
+      navigator.mediaSession.setActionHandler("pause", () => { if (state.isPlaying) togglePlayPause(); });
+      navigator.mediaSession.setActionHandler("previoustrack", () => playPrev());
+      navigator.mediaSession.setActionHandler("nexttrack", () => playNext(false));
+    }
+    navigator.mediaSession.playbackState = cur ? (state.isPlaying ? "playing" : "paused") : "none";
+    const coverRaw = (cur?.cover || "").trim();
+    const key = `${cur?.id || ""}|${cur?.title || ""}|${cur?.artist || ""}|${coverRaw}`;
+    if (key === lastMediaSessionKey) return;
+    lastMediaSessionKey = key;
+    if (!cur) {
+      navigator.mediaSession.metadata = null;
+      return;
+    }
+    let artwork = [];
+    if (coverRaw) {
+      const artSrc = /^https?:\/\//i.test(coverRaw)
+        ? new URL(`/api/cover-proxy?url=${encodeURIComponent(coverRaw)}`, window.location.origin).href
+        : new URL(coverRaw, window.location.origin).href;
+      artwork = [{ src: artSrc, sizes: "512x512" }];
+    }
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: cur.title || "RuzTune",
+      artist: cur.artist || "",
+      album: cur.album || "",
+      artwork,
+    });
+  } catch {}
+}
+
 function pushNowPlayingToBackend(force = false) {
   const now = Date.now();
   if (!force && now - lastHudSyncAt < 850) return;
   lastHudSyncAt = now;
   const cur = state.currentItem;
+  syncWebMediaSession(cur);
   const inVk = Boolean(cur && !cur.isRadio && findMyVkTrack(cur));
   api.syncNowPlaying({
     id: cur?.id || "",
