@@ -1,0 +1,138 @@
+import "./globe.js";
+const $ = (s) => document.querySelector(s);
+const icon = (n) =>
+  `<svg aria-hidden="true"><use href="icons.svg#${n}"/></svg>`;
+document
+  .querySelectorAll("[data-i]")
+  .forEach((e) => (e.outerHTML = icon(e.dataset.i)));
+$("#theme").innerHTML = icon("sun");
+$("#theme").onclick = (e) => {
+  e.currentTarget.innerHTML = icon(
+    document.documentElement.classList.toggle("light") ? "moon" : "sun",
+  );
+};
+$("#menu").onclick = () =>
+  $("#menu").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
+$("nav").onclick = () => {
+  $("nav").classList.remove("open");
+  $("#menu").setAttribute("aria-expanded", false);
+};
+const services = ["Яндекс Музыка", "Spotify", "SoundCloud"];
+const likes = new Set();
+let selected = 0;
+function refreshServices() {
+  document.querySelectorAll(".service").forEach((row, i) => {
+    row.firstElementChild.setAttribute("aria-pressed", i === selected);
+    row.lastElementChild.setAttribute("aria-pressed", likes.has(i));
+  });
+}
+services.forEach((name, i) => {
+  const row = document.createElement("div");
+  row.className = "service";
+  row.innerHTML = `<button>${name}${icon("check")}</button><button aria-label="Нравится в ${name}">${icon("heart")}</button>`;
+  row.firstElementChild.onclick = () => {
+    selected = i;
+    refreshServices();
+  };
+  row.lastElementChild.onclick = () => {
+    const liked = likes.has(i);
+    const synced = $("#sync").getAttribute("aria-checked") === "true";
+    services.forEach((_, j) => {
+      if (synced || i === j) liked ? likes.delete(j) : likes.add(j);
+    });
+    refreshServices();
+  };
+  $("#services").append(row);
+});
+refreshServices();
+$("#sync").onclick = ({ currentTarget: button }) =>
+  button.setAttribute(
+    "aria-checked",
+    button.getAttribute("aria-checked") !== "true",
+  );
+
+const platforms = [
+  [
+    "Windows",
+    "windows",
+    [".exe", ".msi", ".zip"],
+    "Запустите установщик EXE или MSI для Windows x64. Для запуска без установки распакуйте ZIP и откройте RuzTune.exe.",
+  ],
+  [
+    "Linux",
+    "linux",
+    [".AppImage", ".deb", ".tar.gz"],
+    "Для x86_64. В папке загрузок выполните <code>chmod +x RuzTune*.AppImage && ./RuzTune*.AppImage</code>. Без FUSE 2 добавьте к запуску <code>--appimage-extract-and-run</code>.<br>Debian и Ubuntu — <code>sudo apt install ./RuzTune*.deb</code>. Для portable распакуйте архив и запустите <code>./RuzTune/run.sh</code>. Папка data хранит токен VK открытым текстом, ограничьте к ней доступ.",
+  ],
+  [
+    "Android",
+    "android",
+    [".apk"],
+    "Нужны Android 7.0 или новее, ARM64 и актуальный Android System WebView. Откройте APK на телефоне и при запросе разрешите установку из файлового менеджера.",
+  ],
+  [
+    "iOS",
+    "apple",
+    [".ipa"],
+    "iPhone с iOS 15 или новее. IPA не подписан. Сохраните его в «Файлы» без распаковки.<br><strong>AltStore Classic / SideStore</strong> — в настроенном приложении откройте My Apps → + и выберите IPA. Для AltStore нужен AltServer, для SideStore — локальный VPN.<br><strong>Sideloadly</strong> — подключите iPhone к ПК или Mac, перетащите IPA, введите Apple ID и нажмите Start.<br><strong>TrollStore</strong> — только на совместимых версиях iOS. Поделитесь IPA с TrollStore и нажмите Install.<br>С бесплатным Apple ID обновляйте подпись каждые 7 дней. Для подписи разработчика подтвердите доверие профилю, на iOS 16+ включите режим разработчика.",
+  ],
+];
+const { assets } = await fetch("release.json").then((r) => r.json());
+const asset = (ext) => assets.find((a) => a.name.endsWith(ext));
+const types = [
+  "Установщик EXE",
+  "Установщик MSI",
+  "Portable ZIP",
+  "AppImage",
+  "Debian / Ubuntu",
+  "Portable TAR.GZ",
+  "APK · ARM64",
+  "IPA · без подписи",
+];
+const extensions = platforms.flatMap((p) => p[2]);
+function select(id) {
+  const [name, , exts, help] = platforms[id];
+  document
+    .querySelectorAll(".tabs button")
+    .forEach((el, i) => el.setAttribute("aria-pressed", i === id));
+  $("#unsigned").hidden = id !== 3;
+  $("#quick").href = asset(exts[0]).url;
+  $("#quick").innerHTML = icon("download") + "Скачать для " + name;
+  $("#builds").innerHTML =
+    exts
+      .map((ext) => {
+        const a = asset(ext);
+        return `<div class="file"><div>${types[extensions.indexOf(ext)]} · ${(a.size / 1e6).toFixed(1).replace(".", ",")} МБ<small>${a.name}</small></div><a class="primary" aria-label="Скачать ${a.name}" href="${a.url}">${icon("download")}Скачать</a></div>`;
+      })
+      .join("") +
+    "<p>" +
+    help +
+    "</p>";
+}
+platforms.forEach(([name, symbol], i) => {
+  for (const target of [".tabs", ".platforms"]) {
+    const button = document.createElement("button");
+    button.innerHTML = icon(symbol) + name;
+    button.onclick = () => {
+      select(i);
+      if (target === ".platforms") location.hash = "download";
+    };
+    $(target).append(button);
+  }
+});
+const agent = navigator.userAgent;
+const detected = /Android/i.test(agent)
+  ? 2
+  : /iPhone|iPad|iPod/i.test(agent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    ? 3
+    : /Windows/.test(agent)
+      ? 0
+      : /Linux/.test(agent)
+        ? 1
+        : -1;
+select(Math.max(detected, 0));
+if (detected < 0) {
+  $("#quick").href = "#download";
+  $("#quick").textContent = "Выбрать платформу";
+}

@@ -1,336 +1,186 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RuzTune</title>
-  <link rel="icon" type="image/png" href="logo.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #070708;
-      --surface: #101012;
-      --surface-hover: #17171a;
-      --border: rgba(255, 255, 255, 0.1);
-      --border-strong: rgba(255, 255, 255, 0.2);
-      --text: #ffffff;
-      --muted: #8a8a93;
-      --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
-      background:
-        radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.07) 0%, transparent 52%),
-        var(--bg);
-      color: var(--text);
-      -webkit-font-smoothing: antialiased;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 40px 20px;
-    }
-
-    .wrap {
-      width: 100%;
-      max-width: 740px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 28px;
-    }
-
-    .hero {
-      width: 100%;
-      padding: 50px 36px 44px;
-      border-radius: 28px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 20px;
-    }
-
-    .logo {
-      width: 88px;
-      height: 88px;
-      border-radius: 999px;
-      object-fit: contain;
-    }
-
-    .title-group {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    h1 {
-      font-size: clamp(32px, 5vw, 44px);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.05;
-    }
-
-    .subtitle {
-      font-size: 15px;
-      color: var(--muted);
-      font-weight: 400;
-    }
-
-    .download-btn {
-      margin-top: 6px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 15px 32px;
-      border-radius: 999px;
-      background: #ffffff;
-      color: #070708;
-      font-size: 15px;
-      font-weight: 700;
-      text-decoration: none;
-      letter-spacing: -0.01em;
-      transition: transform 0.2s var(--ease), background 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .download-btn:hover {
-      background: #e6e6ea;
-      transform: translateY(-2px);
-      box-shadow: 0 14px 36px rgba(255, 255, 255, 0.14);
-    }
-
-    .download-btn:active {
-      transform: scale(0.98);
-    }
-
-    .meta {
-      font-size: 12.5px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-
-    .meta-sep { opacity: 0.35; }
-
-    .platforms {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 4px;
-    }
-
-    .plat-link {
-      padding: 8px 14px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-      color: #d4d4dc;
-      font-size: 12.5px;
-      font-weight: 600;
-      text-decoration: none;
-      transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
-    }
-
-    .plat-link:hover {
-      border-color: var(--border-strong);
-      background: var(--surface-hover);
-      color: #ffffff;
-    }
-
-    .features {
-      width: 100%;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-
-    .feat {
-      padding: 20px;
-      border-radius: 20px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      transition: border-color 0.2s ease, background 0.2s ease;
-    }
-
-    .feat:hover {
-      border-color: var(--border-strong);
-      background: var(--surface-hover);
-    }
-
-    .feat-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: #ffffff;
-    }
-
-    .feat-desc {
-      font-size: 12.5px;
-      color: var(--muted);
-      line-height: 1.45;
-    }
-
-    .foot {
-      font-size: 12px;
-      color: var(--muted);
-      text-align: center;
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .foot a {
-      color: #b4b4be;
-      text-decoration: none;
-    }
-    .foot a:hover { color: #ffffff; }
-
-    code {
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 11.5px;
-      color: #d4d4dc;
-      background: rgba(255, 255, 255, 0.08);
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-
-    @media (max-width: 680px) {
-      .hero { padding: 38px 22px 34px; }
-      .features { grid-template-columns: 1fr; }
-    }
-  </style>
-</head>
-<body>
-  <main class="wrap">
-    <section class="hero">
-      <img class="logo" src="logo.png" alt="RuzTune" />
-      <div class="title-group">
-        <h1>RuzTune</h1>
-        <p class="subtitle">Музыкальный плеер</p>
-      </div>
-
-      <a class="download-btn" id="primaryDownloadBtn" href="https://github.com/metasirony/ruztune/releases/latest">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        <span id="primaryDownloadLabel">Скачать для Windows</span>
-      </a>
-
-      <div class="meta" id="releaseMeta">
-        <span>Windows • Linux • Android • iOS</span>
-        <span class="meta-sep">•</span>
-        <span id="versionLabel">GitHub Releases</span>
-      </div>
-
-      <div class="platforms" id="platformLinks">
-        <a class="plat-link" id="dlWindows" href="https://github.com/metasirony/ruztune/releases/latest">Windows (.exe)</a>
-        <a class="plat-link" id="dlWindowsZip" href="https://github.com/metasirony/ruztune/releases/latest">Windows Portable (.zip)</a>
-        <a class="plat-link" id="dlLinux" href="https://github.com/metasirony/ruztune/releases/latest">Linux (.AppImage)</a>
-        <a class="plat-link" id="dlAndroid" href="https://github.com/metasirony/ruztune/releases/latest">Android (.apk)</a>
-        <a class="plat-link" id="dlIos" href="https://github.com/metasirony/ruztune/releases/latest">iOS (.ipa)</a>
-      </div>
-    </section>
-
-    <section class="features">
-      <div class="feat">
-        <div class="feat-title">VK Музыка</div>
-        <div class="feat-desc">Все треки, плейлисты, поиск, скачивание и Микс дня.</div>
-      </div>
-      <div class="feat">
-        <div class="feat-title">Мини-плеер</div>
-        <div class="feat-desc">HUD поверх всех окон по удержанию <code>H + J</code>.</div>
-      </div>
-      <div class="feat">
-        <div class="feat-title">Кроссплатформенность</div>
-        <div class="feat-desc">Сборки для Windows, Linux, Android и iOS без привязки к чужим данным.</div>
-      </div>
-    </section>
-
-    <footer class="foot">
-      <span>RuzTune</span>
-      <span>•</span>
-      <a href="https://github.com/metasirony/ruztune" target="_blank" rel="noopener">GitHub</a>
-      <span>•</span>
-      <a href="https://github.com/metasirony/ruztune/releases" target="_blank" rel="noopener">Все релизы</a>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>RuzTune — музыкальный плеер для Windows, Linux, Android и iOS</title>
+    <meta
+      name="description"
+      content="Скачать RuzTune v0.1.0. Локальные треки, VK Музыка и интернет-радио в одном плеере."
+    />
+    <link rel="icon" href="logo.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div class="sky"></div>
+    <header>
+      <a class="brand" href="#"><img src="logo.png" alt="" />RuzTune</a>
+      <nav>
+        <a href="#download">Скачать</a><a href="#features">Возможности</a
+        ><a href="#future">В планах</a>
+      </nav>
+      <button id="theme" aria-label="Переключить тему"></button>
+      <a class="git" href="https://github.com/metasirony/ruztune"
+        ><i data-i="github"></i>GitHub<i data-i="arrow-up-right"></i
+      ></a>
+      <button id="menu" aria-label="Меню" aria-expanded="false">
+        <i data-i="menu"></i>
+      </button>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <h1>RuzTune</h1>
+          <p>
+            Музыка с устройства, VK Музыка и&nbsp;интернет-радио в одном плеере.
+          </p>
+          <div class="actions">
+            <a class="primary" id="quick" href="#download">Выбрать платформу</a
+            ><a class="more" href="#download"
+              >Все сборки<i data-i="chevron-down"></i
+            ></a>
+          </div>
+          <div class="platforms"></div>
+          <a id="unsigned" href="#download" hidden
+            >IPA без подписи · Как установить?</a
+          >
+        </div>
+      </section>
+      <section id="download">
+        <h2>Скачать RuzTune</h2>
+        <div class="box">
+          <div class="tabs"></div>
+          <div id="builds" aria-live="polite"></div>
+        </div>
+      </section>
+      <section id="features">
+        <h2>Уже в v0.1.0</h2>
+        <div class="grid">
+          <article>
+            <i data-i="folder-open"></i>
+            <h3>Своя библиотека</h3>
+            <p>
+              Добавьте треки с устройства и разложите их по плейлистам. Для
+              прослушивания интернет не нужен.
+            </p>
+          </article>
+          <article>
+            <i data-i="music-2"></i>
+            <h3>VK Музыка</h3>
+            <p>
+              Войдите в свой аккаунт VK прямо в плеере, чтобы слушать знакомые
+              треки.
+            </p>
+          </article>
+          <article>
+            <i data-i="radio"></i>
+            <h3>Радио</h3>
+            <p>
+              От Record Lo-Fi до Радио JAZZ. Включите одну из 12 станций или
+              найдите эфир по жанру.
+            </p>
+          </article>
+          <article>
+            <i data-i="keyboard"></i>
+            <h3>Системное управление</h3>
+            <p>
+              Переключайте треки медиаклавишами в Linux, из шторки Android или с
+              экрана блокировки iPhone.
+            </p>
+          </article>
+          <article>
+            <i data-i="panels-top-left"></i>
+            <h3>Мини-плеер</h3>
+            <p>
+              Зажмите H + J на секунду в плеере на компьютере. Поверх окон
+              появится компактная панель с текущим треком.
+            </p>
+          </article>
+          <article>
+            <i data-i="windows"></i>
+            <h3>На компьютере и телефоне</h3>
+            <p>
+              Установите RuzTune на Windows или Linux, а в дорогу возьмите
+              версию для Android или iOS.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="future">
+        <div>
+          <strong>В ПЛАНАХ</strong>
+          <h2>Радио на глобусе</h2>
+          <p>
+            Хотим, чтобы вы могли выбирать местные радиостанции прямо на карте.
+            Утром послушать джаз из Токио, вечером — эфир из Лондона.
+          </p>
+          <p>
+            Попробуйте макет. Вращайте глобус и нажимайте на точки городов или
+            переключайте города стрелками.
+          </p>
+        </div>
+        <div class="world">
+          <canvas
+            width="800"
+            height="800"
+            aria-label="Глобус с точками городов"
+          ></canvas>
+          <div>
+            <button id="west" aria-label="Предыдущий город">
+              <i data-i="arrow-left"></i></button
+            ><output></output
+            ><button id="east" aria-label="Следующий город">
+              <i data-i="arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="sources">
+        <div>
+          <strong>В ПЛАНАХ</strong>
+          <h2>Новые источники</h2>
+          <p>
+            Подключайте подписки и переключайтесь между Яндекс Музыкой, Spotify,
+            SoundCloud и другими сервисами в одном плеере.
+          </p>
+          <h3>Единый поиск</h3>
+          <p>
+            Один запрос найдёт трек на всех платформах. Где слушать — решать
+            вам.
+          </p>
+          <h3>Синхронизация лайков</h3>
+          <p>
+            Включите опцию в настройках. Один лайк добавит трек в избранное во
+            всех сервисах.
+          </p>
+        </div>
+        <div class="mock" role="group" aria-label="Макет единого поиска">
+          <div class="query">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="2"
+            >
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            >Midnight City · M83
+          </div>
+          <small>Выберите источник в макете</small>
+          <div id="services"></div>
+          <button id="sync" role="switch" aria-checked="true">
+            Синхронизация лайков
+          </button>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#"><img src="logo.png" alt="" />RuzTune</a
+      ><a href="https://github.com/metasirony/ruztune/releases/tag/v0.1.0"
+        >Релиз v0.1.0 ↗</a
+      >
     </footer>
-  </main>
-
-  <script>
-    (async function () {
-      const RELEASES_URL = "https://github.com/metasirony/ruztune/releases/latest";
-      const API_URL = "https://api.github.com/repos/metasirony/ruztune/releases/latest";
-
-      function detectPlatform() {
-        const ua = navigator.userAgent || "";
-        if (/Android/i.test(ua)) return "android";
-        if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
-        if (/Linux/i.test(ua)) return "linux";
-        return "windows";
-      }
-
-      function fmtMb(bytes) {
-        return bytes ? (bytes / (1024 * 1024)).toFixed(1) + " МБ" : "";
-      }
-
-      try {
-        const res = await fetch(API_URL, { headers: { Accept: "application/vnd.github+json" } });
-        if (!res.ok) return;
-        const rel = await res.json();
-        const assets = Array.isArray(rel.assets) ? rel.assets : [];
-
-        const findAsset = (re) => assets.find((a) => re.test(a.name || ""));
-        const winSetup = findAsset(/x64-setup\.exe$/i) || findAsset(/\.msi$/i);
-        const winZip = findAsset(/windows.*portable\.zip$/i);
-        const linuxApp = findAsset(/\.AppImage$/i) || findAsset(/\.deb$/i) || findAsset(/linux.*\.tar\.gz$/i);
-        const androidApk = findAsset(/\.apk$/i);
-        const iosIpa = findAsset(/\.ipa$/i);
-
-        const setLink = (id, asset) => {
-          const el = document.getElementById(id);
-          if (el && asset?.browser_download_url) el.href = asset.browser_download_url;
-        };
-        setLink("dlWindows", winSetup);
-        setLink("dlWindowsZip", winZip);
-        setLink("dlLinux", linuxApp);
-        setLink("dlAndroid", androidApk);
-        setLink("dlIos", iosIpa);
-
-        const os = detectPlatform();
-        const map = {
-          windows: { label: "Скачать для Windows", asset: winSetup || winZip },
-          linux: { label: "Скачать для Linux", asset: linuxApp },
-          android: { label: "Скачать для Android", asset: androidApk },
-          ios: { label: "Скачать для iOS", asset: iosIpa },
-        };
-        const picked = map[os] || map.windows;
-        const primaryBtn = document.getElementById("primaryDownloadBtn");
-        const primaryLabel = document.getElementById("primaryDownloadLabel");
-        const verEl = document.getElementById("versionLabel");
-
-        primaryLabel.textContent = picked.label;
-        primaryBtn.href = picked.asset?.browser_download_url || rel.html_url || RELEASES_URL;
-        const sizeTxt = fmtMb(picked.asset?.size);
-        verEl.textContent = [rel.tag_name, sizeTxt].filter(Boolean).join(" • ") || "GitHub Releases";
-      } catch (_) {}
-    })();
-  </script>
-</body>
+  </body>
 </html>
